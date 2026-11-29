@@ -44,7 +44,7 @@ When every service checks tokens, scopes and tenants on its own, they drift apar
 | **Header-smuggling protection** | Traefik removes client-supplied `X-Auth-User`, `X-Auth-Scopes` and `X-Auth-Tenant` on every route, public ones included, before anything else runs. |
 | **Fail Closed** | Rejects unmapped or unauthorized routes explicitly. An invalid token or an unreachable PDP also rejects the request. |
 | **Rate limiting** | A Traefik rate-limit middleware runs on every protected route, per authenticated user by default. |
-| **Security response headers** | Every route sets `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Content-Security-Policy` and `Strict-Transport-Security` on the response. See [Gateway API](../../operate-manage/kubernetes-helm-setup.md#gateway-api-setup). |
+| **Security response headers** | Every route sets `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Content-Security-Policy` and `Strict-Transport-Security` on the response. See [Gateway API](../../operate-manage/kubernetes-helm-setup.md#gateway-api). |
 | **Hot reload** | Route manifests reload without a restart. |
 | **Aggregated API docs** | One Swagger UI for every installed module. |
 | **Observability** | Enforcement decisions are logged with a request id; sensitive detail sits behind a dedicated debug logger. |
