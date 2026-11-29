@@ -97,7 +97,7 @@ A few conventions are enforced by the build or by review. Knowing them up front 
 1. Push a branch to your fork.
 2. Open a pull request against `master` of the upstream repository.
 3. Describe what you changed and why. A reviewer who understands the reason reviews faster.
-4. Answer the quality bar in the description: section 13 of [`STANDARDS.md`](https://github.com/Labs64/labs64.io-workspace/blob/master/STANDARDS.md) in the workspace asks, for example, what still works unchanged, which test fails if this breaks again and what it costs to run. Answer each row that applies and give the others one line, such as `n/a: docs only`.
+4. Answer the quality bar in the description: the `standards-quality-bar` skill of the workspace asks, for example, what still works unchanged, which test fails if this breaks again and what it costs to run. Answer each row that applies and give the others one line, such as `n/a: docs only`.
 5. A change that spans repositories needs one pull request per repository. Link them to each other in the descriptions.
 
 Continuous integration runs on every pull request. A maintainer reviews it and merges it, or tells you what is missing.
