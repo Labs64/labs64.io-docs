@@ -80,10 +80,24 @@ http://localhost:8080/providers/paypal/webhooks
 https://gateway.example.com/payment-gateway/api/v1/providers/paypal/webhooks
 ```
 
-The external gateway prefix is deployment-specific. Confirm it before
-registering the endpoint. PayPal must be able to reach the URL over public
-HTTPS; it cannot call `localhost` directly. Use a trusted tunnel for local
-manual testing.
+The external gateway prefix depends on your deployment. Confirm it before you
+register the endpoint. PayPal must reach the URL over public HTTPS, so it
+cannot call `localhost`. Use a trusted tunnel for local manual testing.
+
+## Gateway callback URLs
+
+Payment Gateway builds the browser return and cancel URLs that it hands to PayPal from
+`PAYMENT_GATEWAY_PUBLIC_BASE_URL`, followed by
+`/providers/paypal/checkout-sessions/<sessionId>/return` or `/cancel`. Set this variable to the
+public URL of the gateway API, including the gateway prefix, for example
+`https://gateway.example.com/payment-gateway/api/v1`. The default is `http://localhost:8080`,
+which only works when the browser runs on the same machine as the backend.
+
+After the callback, the gateway redirects the browser to your `checkout.returnUrl` or
+`checkout.cancelUrl` and adds the `sessionId` query parameter. Your page can pass it to the public
+`GET /checkout-sessions/{sessionId}/confirmation` operation to show the outcome. When the provider
+rejects the callback or cannot get a result from PayPal, the gateway redirects to
+`PAYMENT_GATEWAY_CHECKOUT_FALLBACK_REDIRECT_URL` instead, which defaults to `/`.
 
 ## Required webhook events
 
@@ -163,7 +177,34 @@ PayPal documentation:
 10. Payment Gateway applies the normalized result under a database lock. A
    duplicate return or capture webhook cannot overwrite a terminal transaction.
 11. For a successful one-time payment, the transaction becomes `SUCCESS`, the
-    payment becomes `CLOSED`, and finalized/closed events are published.
+    payment becomes `CLOSED`, and Payment Gateway publishes the
+    `payment.finalized` and `payment.closed` events.
+
+## Automated PSP integration coverage
+
+The opt-in Robot suite `tests/e2e/paypal_psp_flow.robot` runs the built Payment Gateway through
+the public gateway edge while the real PayPal Java SDK talks to an external WireMock process. It
+covers:
+
+- the OAuth, create-order, capture-order, and webhook-verification HTTP contracts;
+- idempotent replay;
+- upstream and incomplete responses;
+- browser return and cancel;
+- the approved-order capture fallback;
+- completed and denied events;
+- verification rejection and terminal-state protection.
+
+Run it through the shared test orchestrator. [Regression Tests](../../../development/regression-tests.md) describes the suite and its tags.
+
+```bash
+cd labs64.io-tests   # sibling checkout of the workspace
+just enable-psp-stub
+just test-psp
+just disable-psp-stub
+```
+
+The deterministic suite verifies the gateway's integration and state transitions. It does not prove that
+PayPal credentials, account configuration, hosted checkout, or the live PayPal network are healthy.
 
 ## Automated test coverage
 
@@ -176,10 +217,10 @@ How to run it is in [Regression tests](../../../development/regression-tests.md#
 - **No delivery attempt in PayPal:** verify that the webhook belongs to the
   same Sandbox/Live REST application as `clientId`, and that the required event
   is selected.
-- **Only `Checkout order completed` is selected:** add
-  `Checkout order approved`; completed is emitted after capture and cannot be
-  the browser-independent capture trigger.
-- **Controller breakpoint is not reached:** verify the path is
+- **Only `Checkout order completed` is selected.** Add
+  `Checkout order approved`. PayPal emits the completed event after capture, so
+  it cannot trigger capture when the browser does not return.
+- **The webhook never reaches Payment Gateway.** Verify the path is
   `/providers/paypal/webhooks`, including the deployment's external gateway
   prefix, and confirm that the URL is publicly reachable over HTTPS.
 - **Controller is reached but returns HTTP 400:** check `webhookId`, PayPal

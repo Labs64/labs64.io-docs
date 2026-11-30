@@ -76,9 +76,24 @@ http://localhost:8080/providers/stripe/webhooks
 https://gateway.example.com/payment-gateway/api/v1/providers/stripe/webhooks
 ```
 
-The external gateway prefix is deployment-specific. Confirm it before
-registering the endpoint. Stripe must be able to reach the URL over the
-internet; it cannot call `localhost` directly.
+The external gateway prefix depends on your deployment. Confirm it before you
+register the endpoint. Stripe must reach the URL over the internet, so it
+cannot call `localhost`.
+
+## Gateway callback URLs
+
+Payment Gateway builds the browser return and cancel URLs that it hands to Stripe from
+`PAYMENT_GATEWAY_PUBLIC_BASE_URL`, followed by
+`/providers/stripe/checkout-sessions/<sessionId>/return` or `/cancel`. Set this variable to the
+public URL of the gateway API, including the gateway prefix, for example
+`https://gateway.example.com/payment-gateway/api/v1`. The default is `http://localhost:8080`,
+which only works when the browser runs on the same machine as the backend.
+
+After the callback, the gateway redirects the browser to your `checkout.returnUrl` or
+`checkout.cancelUrl` and adds the `sessionId` query parameter. Your page can pass it to the public
+`GET /checkout-sessions/{sessionId}/confirmation` operation to show the outcome. When the provider
+rejects the callback or cannot get a result from Stripe, the gateway redirects to
+`PAYMENT_GATEWAY_CHECKOUT_FALLBACK_REDIRECT_URL` instead, which defaults to `/`.
 
 ## Required webhook events
 
@@ -121,8 +136,8 @@ stripe listen \
   --forward-to http://localhost:8080/providers/stripe/webhooks
 ```
 
-`stripe listen` prints a temporary `whsec_...` signing secret. Put that value
-in the local Stripe provider configuration while the listener is in use.
+`stripe listen` prints a temporary `whsec_...` signing secret. Use that value as
+`webhookSecret` in the local Stripe provider configuration while the listener runs.
 
 ## Checkout flow
 
@@ -142,7 +157,36 @@ in the local Stripe provider configuration while the listener is in use.
 8. Payment Gateway applies the result under a database lock. A duplicate
    terminal result cannot overwrite the transaction.
 9. For a successful one-time payment, the transaction becomes `SUCCESS`, the
-   payment becomes `CLOSED`, and finalized/closed events are published.
+   payment becomes `CLOSED`, and Payment Gateway publishes the `payment.finalized`
+   and `payment.closed` events.
+
+## Automated PSP integration coverage
+
+The opt-in Robot suite `tests/e2e/stripe_psp_flow.robot` runs the built Payment Gateway through
+the public gateway edge while the real Stripe Java SDK talks to an external WireMock process.
+It covers:
+
+- the outbound create-session HTTP contract, including amount, currency, metadata, callbacks,
+  authorization, and the provider-side idempotency key;
+- replay of the same `/pay` request without a second Stripe call;
+- Stripe 5xx and incomplete-success responses recorded as non-terminal `PENDING`
+  transactions with normalized `PROVIDER_*` status details;
+- paid and unpaid browser returns, cancellation, tenant redirects, and persisted state;
+- valid success/failure webhook signatures, invalid-signature rejection, and protection of a
+  terminal successful transaction from a late failure event.
+
+Run it through the shared test orchestrator. [Regression Tests](../../../development/regression-tests.md) describes the suite and its tags.
+
+```bash
+cd labs64.io-tests   # sibling checkout of the workspace
+just enable-psp-stub
+just test-psp
+just disable-psp-stub
+```
+
+This deterministic suite verifies the gateway's integration contract and state transitions. It
+does not prove that Stripe's hosted UI, credentials, account configuration, or live network are
+healthy. Checking those needs a separate, scheduled smoke flow against Stripe test mode.
 
 ## Automated test coverage
 
