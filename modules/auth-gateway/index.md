@@ -134,8 +134,11 @@ The repository's `AGENTS.md` describes the layout, the environment variables and
 | `TOKEN_TENANT_CLAIM_PATH` | Claim path of the tenant identifier. | `tenant` |
 | `CERBOS_URL` | Central Cerbos policy engine (HTTP). | `http://localhost:3592` |
 | `ROUTES_DIR` | Directory of generated `<module>.routes.yaml` manifests (ConfigMap-mounted). | `routes` |
-| `STATIC_ROUTES_FILE` | Static prefix policies for surfaces without an OpenAPI spec (UI bundles). | `static_routes.yaml` |
+| `STATIC_ROUTES_FILE` | Static prefix policies for surfaces without an OpenAPI spec (UI bundles). They are consulted only when no module route matches; a request that matches neither is rejected with `403`. | `static_routes.yaml` |
 | `JWKS_CACHE_TTL` | Seconds a fetched key set is cached. | `3600` |
+| `JWKS_REFRESH_MIN_INTERVAL` | Minimum seconds between key refreshes triggered by a token with an unknown key id (picks up key rotation without a flood of fetches). | `60` |
+| `JWKS_MAX_STALE` | Seconds the cached keys stay in use past the TTL while the provider is unreachable; after that, requests fail with `500`. | `86400` |
+| `LOG_LEVEL` | Log level. | `INFO` |
 
 Tokens are verified with RS256 only. Routes and scopes come from each module's OpenAPI contract; `POST /reload` re-reads the manifests without a restart.
 
@@ -145,10 +148,13 @@ The Auth Gateway does not expose business APIs. It exposes the endpoints Traefik
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/auth` | `GET` | The ForwardAuth target for Traefik: returns `200` with the trusted headers, or `401`/`403`. |
+| `/auth` | `GET`, `POST` | The ForwardAuth target for Traefik: returns `200` with the trusted headers, or `401`/`403`. |
 | `/health` | `GET` | Liveness; also reports whether keys and routes are loaded. |
 | `/health/ready` | `GET` | Readiness: `503` until at least one module's routes have loaded. |
 | `/reload` | `POST` | Re-read the route manifests and static routes from disk. |
+| `/docs`, `/redoc` | `GET` | Interactive API documentation of these endpoints. |
+
+Every response carries `X-Correlation-ID`: the gateway reuses the one on the incoming request or creates a new UUID.
 
 ## Events
 

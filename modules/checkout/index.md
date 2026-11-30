@@ -148,7 +148,12 @@ mvn -B clean package -DskipTests                       # build the API and gener
 docker compose -f docker-compose.dev.yml up -d         # PostgreSQL, Cerbos and the API from your jar
 
 cd ../checkout-fe
-npm install && npm run dev                              # the checkout page on http://localhost:5173
+npm install
+npm run dev                                             # the checkout page on http://localhost:5173
+npm run build                                           # production build
+npm run test:unit                                       # Vitest
+npm run test:e2e                                        # Playwright; run `npx playwright install` once, and build first in CI
+npm run lint                                            # rewrites files with the fixes it can apply
 ```
 
 The repository's `AGENTS.md` describes the layout, commands and tests; the [Contributing guide](../../development/contributing.md) covers the workflow.
