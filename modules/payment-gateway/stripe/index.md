@@ -144,6 +144,18 @@ in the local Stripe provider configuration while the listener is in use.
 9. For a successful one-time payment, the transaction becomes `SUCCESS`, the
    payment becomes `CLOSED`, and finalized/closed events are published.
 
+## Automated test coverage
+
+The opt-in suite `tests/e2e/stripe_psp_flow.robot` runs the built Payment Gateway through the public gateway edge while the real Stripe Java SDK talks to an external WireMock process. It covers:
+
+- the outbound create-session HTTP contract, including amount, currency, metadata, callbacks, authorization and the provider-side idempotency key;
+- replay of the same `/pay` request without a second Stripe call;
+- Stripe 5xx and incomplete-success responses, recorded as non-terminal `PENDING` transactions with normalized `PROVIDER_*` status details;
+- paid and unpaid browser returns, cancellation, tenant redirects and persisted state;
+- valid success and failure webhook signatures, rejection of an invalid signature, and protection of a terminal successful transaction from a late failure event.
+
+How to run it is in [Regression tests](../../../development/regression-tests.md#payment-providers-against-a-stub). It does not prove that Stripe's hosted UI, your credentials, the account configuration or the live network are healthy.
+
 ## Troubleshooting
 
 - **Controller breakpoint is not reached:** verify the route and external

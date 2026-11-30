@@ -165,6 +165,12 @@ PayPal documentation:
 11. For a successful one-time payment, the transaction becomes `SUCCESS`, the
     payment becomes `CLOSED`, and finalized/closed events are published.
 
+## Automated test coverage
+
+The opt-in suite `tests/e2e/paypal_psp_flow.robot` runs the built Payment Gateway through the public gateway edge while the real PayPal Java SDK talks to an external WireMock process. It covers the OAuth, create-order, capture-order and webhook-verification HTTP contracts; idempotent replay; upstream and incomplete responses; browser return and cancel; the approved-order capture fallback; completed and denied events; verification rejection; and terminal-state protection.
+
+How to run it is in [Regression tests](../../../development/regression-tests.md#payment-providers-against-a-stub). It does not prove that your PayPal credentials, the account configuration, the hosted checkout or the live PayPal network are healthy.
+
 ## Troubleshooting
 
 - **No delivery attempt in PayPal:** verify that the webhook belongs to the

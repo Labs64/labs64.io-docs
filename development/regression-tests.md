@@ -93,6 +93,22 @@ The nightly run mirrors the modules' `:edge` images into the cluster's registry 
 
 - **CI-ready**: a nightly workflow and a readiness gate that fails fast on unrecoverable pods.
 
+## Payment providers against a stub
+
+The Stripe and PayPal flows run without the real providers. The opt-in suites `stripe_psp_flow.robot` and `paypal_psp_flow.robot` sit in `tests/e2e/` of the `labs64.io-payment-gateway` repository and run the built Payment Gateway through the public gateway edge, while the provider's real Java SDK talks to a WireMock process instead of the provider. What each suite covers is on the [Stripe](../modules/payment-gateway/stripe/index.md#automated-test-coverage) and [PayPal](../modules/payment-gateway/paypal/index.md#automated-test-coverage) pages.
+
+The provider-specific WireMock mappings live next to the provider, in `tests/psp-stub/wiremock/mappings/` of that repository, so a change to an outbound SDK contract updates the implementation, the fixture and the scenario together. The WireMock lifecycle belongs to this repository. On a local k3d stack:
+
+```bash
+just enable-psp-stub     # starts a blank WireMock and points the Stripe and PayPal endpoints of the Payment Gateway release at it
+just test-psp            # each suite registers its mappings through WireMock's Admin API
+just disable-psp-stub    # restores the normal configuration
+```
+
+`enable-psp-stub` changes the existing Payment Gateway Helm release for the duration of the run; no WireMock container or Kubernetes resource is part of the Payment Gateway itself. The endpoints are switched with the [API endpoint override](../modules/payment-gateway/stripe/index.md#api-endpoint-override) of each provider.
+
+These suites check our integration contract and the state transitions. They do not show that a provider's hosted UI, your credentials, the account configuration or the live network work. Check those with a separate smoke flow against the provider's test mode.
+
 ## Add a test
 
 Tests follow one convention: shared keywords in `resources/`, one folder per module under `tests/`, and tags on every case.

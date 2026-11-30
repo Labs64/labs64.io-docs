@@ -209,6 +209,48 @@ All paths are relative to the service; behind the Auth Gateway they are served u
 
 Operations require scopes such as `payment-provider:read`, `payment-provider:write`, `payment:read`, `payment:write`, `payment:pay` and `payment-transaction:read`. The OpenAPI contract is the source of truth: [`openapi-payment-gateway-v1.yaml`](https://github.com/Labs64/labs64.io-payment-gateway/blob/master/payment-gateway-api/src/main/resources/openapi/openapi-payment-gateway-v1.yaml).
 
+### Java client
+
+`payment-gateway-api` holds the canonical OpenAPI document and the validated Java 17 models generated from it, in `io.labs64.paymentgateway.model`. It also provides a synchronous, thread-safe Java HTTP client whose public API does not depend on OpenAPI Generator internals. A release build attaches the same document as the `openapi` Maven classifier, next to the sources, the Javadocs and the signatures.
+
+```xml
+<dependency>
+    <groupId>io.labs64</groupId>
+    <artifactId>payment-gateway-api</artifactId>
+    <!-- the Payment Gateway release you integrate with; 0.0.0-SNAPSHOT when built from source -->
+    <version>X.Y.Z</version>
+</dependency>
+```
+
+```java
+PaymentGatewayClient client = PaymentGatewayClient.builder()
+        .baseUrl(URI.create("http://gateway/payment-gateway/api/v1"))
+        .accessTokenProvider(serviceTokenProvider)
+        .correlationProvider(correlationProvider)
+        .build();
+
+PaymentProviderQuery query = PaymentProviderQuery.builder()
+        .currency("EUR")
+        .country("DE")
+        .active(true)
+        .page(0)
+        .pageSize(20)
+        .build();
+
+PagedResult<PaymentProvider> providers = client.paymentProviders().list(query);
+```
+
+The client has one operations object per resource: `paymentProviders()`, `payments()`, `paymentTransactions()`, `paymentDefinitions()` and `checkoutSessions()`. `CallOptions` adds request-scoped headers and an idempotency key, or overrides the correlation id and the call timeout. List filters are query objects, so a new optional filter does not add method overloads.
+
+To build the module from the repository root, or to build the release artifacts:
+
+```bash
+mvn -pl payment-gateway-api -am clean verify
+mvn -pl payment-gateway-api -Prelease clean verify
+```
+
+The backend generates its Spring API interfaces from this module's OpenAPI document and depends on its artifact for the shared models, so there is no second set of generated classes. During its `initialize` phase the backend extracts the bundled document from the Maven artifact and needs no sibling source checkout.
+
 ## Events
 
 When `AUDITFLOW_ENABLED` is `true`, Payment Gateway publishes lifecycle events to [AuditFlow](../auditflow/index.md) over its HTTP API, as the `svc:payment-gateway` service principal with the scope `audit-event:write`. It has no message-broker dependency.
