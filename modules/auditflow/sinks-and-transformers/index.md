@@ -73,7 +73,7 @@ Inserts over the ClickHouse HTTP interface. It expects a row whose keys are colu
 with the `audit_clickhouse` transformer; with `zero` every delivery fails. Turn on `batch.enabled` for
 this sink: a batch is ONE `INSERT ... FORMAT JSONEachRow`, which is what MergeTree wants. Without it
 every event is its own insert and the sink relies on server-side `async_insert` to merge them.
-Properties, schema and tuning are in [ClickHouse (analytics sink)](https://github.com/Labs64/labs64.io-auditflow/blob/master/DEVELOPERS.md#clickhouse-analytics-sink).
+Properties, schema and tuning are in [ClickHouse](#clickhouse).
 
 ### `postgres_sink`
 
@@ -191,7 +191,7 @@ sink:
     api-key: "${MY_API_KEY}"
 ```
 
-See [DEVELOPERS.md](https://github.com/Labs64/labs64.io-auditflow/blob/master/DEVELOPERS.md) for full details on the plugin API, transformer chaining, and testing.
+To add a module to the repository, and for the rules every module follows and how they are tested, see [AuditFlow development](../../../development/auditflow-development.md#adding-a-sink-or-a-transformer). Transformer chaining is in [Pipeline steps and the step context](../configuring-pipelines/index.md#pipeline-steps-and-the-step-context).
 
 ## Writing a batch in one call (optional)
 

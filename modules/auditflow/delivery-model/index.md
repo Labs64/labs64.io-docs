@@ -7,7 +7,7 @@ nav_order: 6
 
 # Delivery model: confirms, retries, backpressure and the DLQ
 
-Two stages on the message broker (RabbitMQ or Amazon SQS, see [Message broker](https://github.com/Labs64/labs64.io-auditflow/blob/master/DEVELOPERS.md#message-broker-rabbitmq-or-amazon-sqs)), both in the backend:
+Two stages on the message broker (RabbitMQ or Amazon SQS, see [Choose a message broker](../deployment/index.md#choose-a-message-broker)), both in the backend:
 
 1. **Ingest and route.** `POST /audit/publish` (or `/audit/publish/batch`) redacts the event and
    publishes it to the ingest queue, then waits until the broker **stored** it (RabbitMQ publisher

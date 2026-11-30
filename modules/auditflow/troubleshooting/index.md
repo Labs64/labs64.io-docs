@@ -134,4 +134,4 @@ time plus `auditflow.event-time.max-future` (5 minutes of clock skew) and not ol
 A future value means the publisher's clock is ahead (or it sent a deadline, which belongs in `extra`); a too-old
 one is a backfill beyond what the sinks keep. Fix the clock, or omit `eventTime` to use the receipt time. A
 backfill that is legitimate and older than three years needs `max-age` raised **and** a sink retention that
-keeps it (ClickHouse expires rows 1095 days after `event_time`). See [Time fields](https://github.com/Labs64/labs64.io-auditflow/blob/master/DEVELOPERS.md#time-fields-event-time-and-receipt-time).
+keeps it (ClickHouse expires rows 1095 days after `event_time`). See [Time fields](../index.md#time-fields-event-time-and-receipt-time).

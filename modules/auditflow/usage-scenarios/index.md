@@ -89,7 +89,7 @@ You're building a service that publishes audit events and want to verify end-to-
 
 **What to try:**
 - `docker compose up --build -d` starts the stack (build the backend jar first, see the [Quick Start](../index.md#quick-start))
-- Walk through the step-by-step [Manual Verification (Smoke Test)](https://github.com/Labs64/labs64.io-auditflow/blob/master/DEVELOPERS.md#manual-verification-smoke-test) checklist — publish an event, confirm tenant isolation, confirm redaction, confirm the DLQ — each step with an expected result to check against
+- Walk through the step-by-step [Manual verification](../../../development/auditflow-development.md#manual-verification) checklist — publish an event, confirm tenant isolation, confirm redaction, confirm the DLQ — each step with an expected result to check against
 
 ---
 

@@ -311,7 +311,7 @@ More: [Sinks and transformers](./sinks-and-transformers/index.md#adding-your-own
 
 ## Operations
 
-AuditFlow scales horizontally. Increase `replicaCount` in your Helm values to process more events concurrently; the broker distributes deliveries across the replicas. Running more than one replica requires Redis, so that rate limits and deduplication are shared. See [Running without Redis](./deployment/index.md#running-without-redis). For confirms, retries, backpressure and the dead letter queue, see [Delivery Model](./delivery-model/index.md).
+AuditFlow scales horizontally. Increase `replicaCount` in your Helm values to process more events concurrently; the broker distributes deliveries across the replicas. Running more than one replica requires Redis, so that rate limits and deduplication are shared. See [Running without Redis](./deployment/index.md#running-without-redis). For confirms, retries, backpressure and the dead letter queue, see [Delivery Model](./delivery-model/index.md). Health endpoints, metrics, rate limiting and shutdown are in [Operations](./operations/index.md).
 
 ## Troubleshooting
 
