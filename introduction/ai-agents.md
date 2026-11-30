@@ -12,7 +12,7 @@ An AI agent can use Labs64.IO the way any other client does: it gets a token, ca
 
 ### Give the agent its own identity
 
-Create a service client (OAuth client credentials) for each agent and grant it only the scopes its task needs. A reporting agent does not need `payment:pay`. The [Auth Gateway](../modules/auth-gateway/index.md) turns the token into trusted headers (`X-Auth-User: svc:<client>`, `X-Auth-Scopes`, `X-Auth-Tenant`) before a module sees the request, so the module never handles the agent's credentials.
+Create a service client (OAuth client credentials) for each agent and grant it only the scopes its task needs. A reporting agent does not need `payment:pay`. The [Auth Gateway](../modules/auth-gateway/) turns the token into trusted headers (`X-Auth-User: svc:<client>`, `X-Auth-Scopes`, `X-Auth-Tenant`) before a module sees the request, so the module never handles the agent's credentials.
 
 When a call is refused, the status tells the agent what to do next:
 
@@ -35,11 +35,11 @@ Agents time out and retry, so build for it:
 
 ### Module notes
 
-**[Payment Gateway](../modules/payment-gateway/index.md).** `GET /payment-definitions` lists the providers the platform supports, and `GET /payment-providers` lists the ones this tenant has configured. Ask the second one before you assume a provider is available.
+**[Payment Gateway](../modules/payment-gateway/).** `GET /payment-definitions` lists the providers the platform supports, and `GET /payment-providers` lists the ones this tenant has configured. Ask the second one before you assume a provider is available.
 
-**[Checkout](../modules/checkout/index.md).** Send `consents` and `extra` in every order body, even if both are `{}`. A body without them returns `500` instead of a validation error. Orders need scopes such as `purchase-order:write` and `purchase-order:checkout`.
+**[Checkout](../modules/checkout/).** Send `consents` and `extra` in every order body, even if both are `{}`. Today a body without them returns `500` instead of a validation error. Orders need scopes such as `purchase-order:write` and `purchase-order:checkout`.
 
-**[AuditFlow](../modules/auditflow/index.md).** This is where an agent can record what it did. Call `POST /audit/publish` (or `/audit/publish/batch` for up to 100 events) with an `eventType` such as `agent.tool.called`, the agent's name as `sourceSystem`, and the details in `extra`. Fields named in your redaction rules are removed before the event is stored anywhere. It needs no SDK, one HTTP call per action is enough. Errors you may see:
+**[AuditFlow](../modules/auditflow/).** This is where an agent can record what it did. Call `POST /audit/publish` (or `/audit/publish/batch` for up to 100 events) with an `eventType` such as `agent.tool.called`, the agent's name as `sourceSystem`, and the details in `extra`. Fields named in your redaction rules are removed before the event is stored anywhere. It needs no SDK, one HTTP call per action is enough. Errors you may see:
 
 - `400` for an invalid event
 - `403` with `TENANT_NOT_PROVISIONED` or `TENANT_DISABLED`
@@ -49,7 +49,7 @@ Agents time out and retry, so build for it:
 
 Before you rely on a route, `POST /actuator/pipelines/<tenantId>/dry-run` shows which pipelines a sample event would reach and why.
 
-**[Customer Portal](../modules/customer-portal/index.md).** This is a human-facing app, so agents mostly work on it, not through it.
+**[Customer Portal](../modules/customer-portal/).** This is a human-facing app, so agents mostly work on it, not through it.
 
 ## Getting an environment to test against
 

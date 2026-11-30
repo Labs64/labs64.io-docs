@@ -180,10 +180,10 @@ A missing key fails the delivery as retryable, so it ends in the DLQ if nobody a
 The backend can show which of a tenant's pipelines an event would reach, without publishing anything. The endpoints are on the internal `/actuator` interface; on Kubernetes, reach them with `kubectl port-forward`.
 
 ```bash
-# deployed pipelines, effective retry and batch settings, configuration warnings
-curl -s localhost:8080/actuator/pipelines/<tenantId>
+# deployed pipelines, effective retry/batch settings, configuration warnings
+curl -s localhost:8080/actuator/pipelines/<tenantId> | python3 -m json.tool
 
-# sample events: per pipeline, matched or not and why; "transform": true also returns the transformer output
+# sample events: per pipeline matched or not and why; "transform": true also returns transformer output
 curl -s -X POST localhost:8080/actuator/pipelines/<tenantId>/dry-run -H 'Content-Type: application/json' \
      -d '{"events": [{"eventType": "api.call", "extra": {"responseStatus": 500}}], "transform": true}'
 ```

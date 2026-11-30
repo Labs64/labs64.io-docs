@@ -51,7 +51,7 @@ When every service checks tokens, scopes and tenants on its own, they drift apar
 
 ## Architecture
 
-Auth Gateway uses Traefik's `ForwardAuth` middleware.
+Auth Gateway leverages Traefik's `ForwardAuth` middleware.
 
 ```mermaid
 sequenceDiagram
@@ -144,7 +144,7 @@ pip install -r requirements.txt pytest       # or work in a virtualenv
 pytest tests/                                # run the tests
 ```
 
-The repository's [`AGENTS.md`](https://github.com/Labs64/labs64.io-authgateway/blob/master/AGENTS.md) describes the layout, the environment variables and where to change JWT verification, scope extraction and policy matching.
+The repository's `AGENTS.md` describes the layout, the environment variables and where to change JWT verification, scope extraction and policy matching.
 
 ## Configuration
 

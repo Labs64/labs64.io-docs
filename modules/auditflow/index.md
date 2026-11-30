@@ -94,7 +94,7 @@ The full list is in [Features](./features/index.md). To see which usage fits you
 
 ![AuditFlow components: your service publishes to the backend, which validates, redacts and checks the tenant, stores the event on RabbitMQ or Amazon SQS, routes it to one delivery per matching pipeline, and the delivery worker calls the transformer and sink services, which write to the destinations, while exhausted deliveries go to the tenant DLQ](./diagrams/auditflow.svg)
 
-Three services:
+Three independently deployable services:
 
 | Service | Stack | Port | Role |
 |---------|-------|------|------|

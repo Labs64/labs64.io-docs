@@ -231,7 +231,7 @@ sink:
 - For pipelines with `batch.enabled`, a sink can also define `process_batch(events: list, properties: dict) -> list`. It returns one outcome per event, in input order: a result dict, or an exception. A `ValueError` marks that event as poison and sends it to the DLQ; any other exception is retried. Without `process_batch`, the sink service calls `process` for the events, up to 8 at a time.
 - A sink that puts a table, column or database name into SQL text checks it with `auditflow_sdk.sql_identifier`, and passes event data only as bound parameters.
 
-To add a module to the repository, and for the rules every module follows and how they are tested, see [AuditFlow development](../../../development/auditflow-development.md#adding-a-sink-or-a-transformer). Transformer chaining is in [Pipeline steps and the step context](../configuring-pipelines/index.md#pipeline-steps-and-the-step-context).
+To add a module to the repository, and for the rules every module follows and how they are tested, see [AuditFlow development](../../../development/auditflow-development.md#adding-a-sink-or-a-transformer). Transformer chaining is in [Steps: one event, several sinks in order](../configuring-pipelines/index.md#steps-one-event-several-sinks-in-order).
 
 ## Writing a batch in one call (optional)
 

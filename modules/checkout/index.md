@@ -7,7 +7,7 @@ nav_order: 3
 # Checkout
 
 ## Overview
-Checkout is a whitelabel order and checkout layer: an API for purchase orders, customers and checkout transactions, and a Vue 3 checkout page. It validates the order (currency, tax, validity window, required consents) before it records the buyer's checkout transaction.
+Checkout is a whitelabel order and checkout layer: an API for purchase orders, customers and checkout transactions, and a brandable Vue 3 checkout page. It validates the order (currency, tax, validity window, required consents) before it records the buyer's checkout transaction.
 
 Checkout starts at the purchase order. It has no product catalogue, cart or inventory; your storefront or backend creates the order.
 

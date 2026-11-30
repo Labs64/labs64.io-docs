@@ -61,7 +61,7 @@ The umbrella chart refuses to render while a bundled data-store password still h
 
 To install the evaluation profile with Helm alone, apply the [Gateway API resource definitions](https://gateway-api.sigs.k8s.io/guides/#installing-gateway-api) first. The installer does that for you. The profile also expects the `tools` namespace and the release name `labs64io`:
 
-```bash
+```
 helm pull labs64io/labs64io-ecosystem --untar
 kubectl create namespace tools
 helm install labs64io labs64io/labs64io-ecosystem -n labs64io --create-namespace \
@@ -102,7 +102,7 @@ gateway:
         from: All
 ```
 
-```bash
+```
 helm install traefik traefik/traefik -n tools --create-namespace -f traefik-values.yaml
 ```
 
@@ -156,3 +156,5 @@ The published charts pin each Labs64.IO image by digest in `image.digest`, so a 
 Set `observability.enabled: true` to send traces, logs and metrics to an OpenTelemetry Collector. The image is the same either way. The chart activates the OpenTelemetry Java agent through `JAVA_TOOL_OPTIONS` for Java services, and `opentelemetry-instrument` for Python services, and sets `OTEL_EXPORTER_OTLP_ENDPOINT` to `observability.otlpEndpoint`. That defaults to `http://$(NODE_IP):4318`, the collector running as a DaemonSet on each node. Java services keep serving Prometheus metrics at `/actuator/prometheus`. With `slo.enabled`, the AuditFlow, Payment Gateway, Checkout and Reporting charts add SLO recording rules and alerts when the `PrometheusRule` resource definition exists. See [Monitoring & Observability](./monitoring-observability.md).
 
 See the [Helm charts reference](../reference/helm-values.md) for shared value conventions and [Security & Compliance](./security-compliance.md) before you go live.
+
+

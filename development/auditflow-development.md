@@ -227,7 +227,7 @@ The tests live in `auditflow-be/src/test/java/` and use JUnit, Spring Boot Test 
 - `DeliveryErrorsTest`: error classification (poison or retryable)
 - `RedisIdempotencyServiceTest` and `InMemoryIdempotencyServiceTest`: the deduplication stores
 
-The repository tenants in `tenants/` are checked by `TenantFixturesTest` on every build. Deployments keep their own fixtures next to their tenant files and check them the same way ([Pipeline dry run and tenant fixtures](../modules/auditflow/configuring-pipelines/index.md#pipeline-dry-run-and-tenant-fixtures)).
+The repository tenants in `tenants/` are checked by `TenantFixturesTest` on every build. Deployments keep their own fixtures next to their tenant files and check them the same way ([Dry run and fixtures](../modules/auditflow/configuring-pipelines/index.md#dry-run-and-fixtures)).
 
 ### Python services
 
@@ -280,7 +280,7 @@ pipelines:
         api-key: "${secretRef:apiKey}"   # resolved from the tenant's own secret store
 ```
 
-Chains of transformers and pipeline steps are described in [Pipeline steps and the step context](../modules/auditflow/configuring-pipelines/index.md#pipeline-steps-and-the-step-context).
+Chains of transformers and pipeline steps are described in [Steps: one event, several sinks in order](../modules/auditflow/configuring-pipelines/index.md#steps-one-event-several-sinks-in-order).
 
 ### Rules every module follows
 

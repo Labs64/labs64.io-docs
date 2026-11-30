@@ -2,12 +2,12 @@
 title: Stripe
 parent: Payment Gateway
 grand_parent: Commerce & Billing
-nav_order: 1
+nav_order: 2
 ---
 
-# Stripe
+# Stripe payment provider
 
-The `stripe` provider implements Stripe Checkout and Stripe webhook handling behind the
+This module implements Stripe Checkout and Stripe webhook handling behind the
 Payment Gateway provider SPI. Stripe-specific API calls, payload parsing,
 signature verification, and status mapping stay inside this module.
 
@@ -33,13 +33,13 @@ Example configuration:
 ```
 
 Never commit real keys. The Stripe CLI signing secret and the Dashboard
-endpoint signing secret are different values. Store the secret of the endpoint
-that sends events to the current environment.
+endpoint signing secret are different values. Store the secret belonging to
+the endpoint that sends events to the current environment.
 
 ## API endpoint override
 
-By default, the Stripe SDK calls Stripe's official API endpoint. An isolated integration
-environment can point it elsewhere with this Spring property, which the Stripe provider owns:
+By default, the provider lets the Stripe SDK use Stripe's official API endpoint. Isolated
+integration environments may set the provider-owned Spring property:
 
 ```yaml
 payment-provider:
@@ -47,16 +47,16 @@ payment-provider:
     api-base-url: http://localhost:8090
 ```
 
-The equivalent environment variable is:
+Spring's environment-variable equivalent is:
 
 ```bash
 PAYMENT_PROVIDER_STRIPE_API_BASE_URL=http://localhost:8090
 ```
 
-This setting applies to the whole process and is meant for test infrastructure. It is not part
-of the tenant `PaymentProvider` config. The Stripe provider's auto-configuration applies it only
-when it builds the Stripe SDK client. Without the property, the SDK uses its default endpoint.
-The Payment Gateway core has no Stripe-specific configuration binding.
+This is process-level test infrastructure configuration, not tenant `PaymentProvider` config.
+The Stripe provider's auto-configuration owns the property and applies it only while constructing
+the Stripe SDK client. If it is absent, the SDK default is unchanged. Payment Gateway does not
+contain Stripe-specific configuration binding.
 
 ## Webhook endpoint
 
@@ -107,13 +107,13 @@ Configure the Stripe endpoint for these events:
 | `checkout.session.expired` | `FAILED` |
 
 The provider stores `paymentTransactionId` in Checkout Session and Payment
-Intent metadata. The webhook handler uses this metadata to restore the
-transaction and its provider configuration before it verifies the signature.
+Intent metadata. The webhook uses this metadata to restore the correct
+transaction and provider configuration before signature verification.
 
 ## Dashboard setup
 
-1. Open the Stripe Dashboard and select Test or Live mode to match the environment.
-2. Open **Developers**, then **Webhooks**, and add the public Payment Gateway webhook URL.
+1. Open Stripe Dashboard and select the correct Test or Live mode.
+2. Go to **Developers → Webhooks** and add the public Payment Gateway webhook URL.
 3. Select the events listed above.
 4. Reveal the endpoint signing secret.
 5. Save that value as `webhookSecret` in the corresponding Payment Gateway
@@ -142,16 +142,16 @@ stripe listen \
 ## Checkout flow
 
 1. The client calls `/payments/{paymentId}/pay` and supplies absolute
-   `checkout.returnUrl` and `checkout.cancelUrl` values. The gateway sends the
-   customer to one of these URLs at the end of the flow.
+   `checkout.returnUrl` and `checkout.cancelUrl` values. These are the final
+   tenant/client destinations.
 2. Payment Gateway validates the request before creating the payment attempt.
 3. Payment Gateway creates the transaction and Checkout Session, then builds
    its own provider callback URLs.
 4. The Stripe provider creates a Stripe Checkout Session using the gateway
    callback URLs and stores the gateway transaction ID in Stripe metadata.
 5. The client follows the returned redirect action to Stripe Checkout.
-6. The payment result reaches Payment Gateway through the browser return, a
-   Stripe webhook, or both.
+6. Completion can reach Payment Gateway through the browser return, a Stripe
+   webhook, or both.
 7. The provider verifies the webhook using the exact raw body and
    `Stripe-Signature`, then returns a normalized provider result.
 8. Payment Gateway applies the result under a database lock. A duplicate
@@ -202,15 +202,15 @@ How to run it is in [Regression tests](../../../development/regression-tests.md#
 
 ## Troubleshooting
 
-- **The webhook never reaches Payment Gateway.** Verify the route and the external
-  gateway prefix. Check that Stripe can reach the endpoint over the internet.
-- **HTTP 400 or signature verification failed.** The configured
+- **Controller breakpoint is not reached:** verify the route and external
+  gateway prefix. Check that the endpoint is publicly reachable.
+- **HTTP 400 / signature verification failed:** the configured
   `webhookSecret` does not belong to the sending endpoint, or the raw request
   body was modified before verification.
-- **Webhook cannot restore the transaction.** Confirm the event belongs to a
+- **Webhook cannot restore the transaction:** confirm the event belongs to a
   Checkout Session created by this provider version and contains
   `paymentTransactionId` metadata.
-- **Stripe CLI remains on `Getting ready`.** Run it with `--log-level debug`
-  and check that no proxy or firewall blocks the Stripe WebSocket endpoints.
-- **Browser return and webhook arrive together.** This is expected. The
+- **Stripe CLI remains on `Getting ready`:** run it with `--log-level debug`
+  and check proxy/firewall access to Stripe WebSocket endpoints.
+- **Browser return and webhook arrive together:** this is expected. The
   transaction update lock and terminal-state guard make processing idempotent.

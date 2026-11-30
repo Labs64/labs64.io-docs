@@ -112,14 +112,14 @@ flowchart LR
         P1[Service]
         P2[Service]
     end
-
+    
     B[("Messaging backbone<br/>durable, tenant-tagged events")]
-
+    
     subgraph Consumers
         C1[Consumer]
         C2[Consumer]
     end
-
+    
     P1 -->|"publish"| B
     P2 -->|"publish"| B
     B -->|"deliver"| C1
@@ -127,11 +127,11 @@ flowchart LR
 ```
 
 Services and consumers integrate only through APIs and events. No service reads another service's database.
-
+    
 [AuditFlow](../modules/auditflow/index.md) is an example of a module built this way. Services send it audit events over its HTTP API as an authenticated service principal. AuditFlow stores each event on its message broker before it answers, and then routes the event through the pipelines of the event's tenant to the configured sinks. It routes events and does not store them: the sinks are the systems of record, and [Reporting](../modules/reporting/index.md) answers read-only queries over what the sinks stored, limited to the caller's scope. See [Choose a message broker](../modules/auditflow/deployment/index.md#choose-a-message-broker) for the broker options.
 
 ## Multi-Tenancy
-
+    
 The tenant comes from the token and travels with the request as trusted context. Each service stores the tenant in a `tenant_id` column on every row and scopes every query by it. Each service has its own database and its own credentials. AuditFlow routes an event only through the pipelines its tenant owns, with a quota, sink credentials and a dead-letter queue per tenant. Events without a tenant belong to the reserved `_platform` pseudo-tenant.
 
 ```mermaid
@@ -148,14 +148,14 @@ See [Scaling & Multi-Tenancy](../operate-manage/scaling-multi-tenancy.md).
 ## Observability Pipeline
 
 Observability is infrastructure-owned. Services do not carry OpenTelemetry SDKs. Instead, the OpenTelemetry Java agent (Java services) and `opentelemetry-instrument` (Python services) attach at runtime when the deployment turns observability on.
-
+    
 ```mermaid
 flowchart LR
     subgraph Workloads
         J["Java Service<br/>(OTel Java Agent)"]
         P["Python Service<br/>(opentelemetry-instrument)"]
     end
-
+    
     COL[OTel Collector]
 
     subgraph Backends

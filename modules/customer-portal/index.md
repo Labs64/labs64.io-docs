@@ -99,7 +99,7 @@ npm run lint         # ESLint, which also fixes what it can
 docker build -t customer-portal-ui .
 ```
 
-Run the unit tests, the end-to-end tests and the linter before you propose a change. The repository's [`AGENTS.md`](https://github.com/Labs64/labs64.io-customer-portal/blob/master/AGENTS.md) describes the layout, commands and tests; the [Contributing guide](../../development/contributing.md) covers the workflow.
+The repository's `AGENTS.md` describes the layout, commands and tests; the [Contributing guide](../../development/contributing.md) covers the workflow.
 
 ## Configuration
 

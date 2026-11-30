@@ -37,7 +37,7 @@ git clone https://github.com/Labs64/labs64.io-workspace.git
 cd labs64.io-workspace
 ```
 
-Keep the folder name `labs64.io-workspace`; the dev container expects it.
+Keep the folder name `labs64.io-workspace`; the dev container expects it. Prefer SSH? Use `git@github.com:Labs64/labs64.io-workspace.git`.
 
 Using the dev container? Open the `labs64.io-workspace` folder in VS Code now and choose **Reopen in Container**. Run the remaining commands in its terminal.
 
