@@ -185,7 +185,7 @@ POST /payment-providers
 
 `GET /payment-definitions` lists the supported provider identifiers. Webhook authenticity is verified with the provider's signature, using the secret stored in this configuration.
 
-Step-by-step provider setup, including webhook registration: [PayPal](./paypal/index.md) and [Stripe](./stripe/index.md).
+Step-by-step provider setup, including webhook registration: [PayPal](./paypal/index.md) and [Stripe](./stripe/index.md). To see both providers end to end in their test environments, follow the [Stripe and PayPal demo](./stripe-paypal-demo/index.md).
 
 ## REST APIs
 
@@ -286,6 +286,10 @@ POST /payments
 # 3. Pay it. Replaying with the same key returns the same transaction
 POST /payments/{paymentId}/pay          Idempotency-Key: order-1001
 # -> payment.status CLOSED, paymentTransaction.status SUCCESS
+
+# 4. Read the payment and its transactions
+GET /payments/{paymentId}                                  # -> status CLOSED
+GET /payment-transactions?paymentId={paymentId}&page=0&size=10   # -> totalItems 1, status SUCCESS
 ```
 
 ## Operations

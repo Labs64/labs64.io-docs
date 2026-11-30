@@ -55,7 +55,7 @@ labs64.io-auditflow/
 ├── docker-compose-observability.yml # Observability overlay (OTel Collector + Tempo + Loki + Prometheus + Grafana)
 ├── docker-compose-sqs.yml           # Overlay that runs the backend on Amazon SQS (ElasticMQ)
 ├── examples/                        # Runnable examples, not part of any image
-│   ├── getting-started.ipynb        # Hands-on walkthrough (section 6 = ClickHouse round trip)
+│   ├── load-tests.ipynb             # Load and performance testing notebook
 │   └── clickhouse/                  # schema.sql (core) + seeder
 ├── observability/                   # Config for the observability overlay
 │   ├── otel-collector/config.yaml   # OTel Collector: receivers, processors, exporters
@@ -120,7 +120,7 @@ just ch "SELECT count() FROM audit_events WHERE tenant_id = 'demo'"
 just ch-shell                             # interactive clickhouse-client
 ```
 
-ClickHouse is also reachable at http://localhost:8123/play (`auditflow` / `auditflow`) and over the native protocol on `localhost:9000` for JDBC, ODBC and BI tools. For the fully asserted round trip (publish, poll, `SELECT`, every column checked), run section 6 of `examples/getting-started.ipynb` with `just notebook-getting-started`.
+ClickHouse is also reachable at http://localhost:8123/play (`auditflow` / `auditflow`) and over the native protocol on `localhost:9000` for JDBC, ODBC and BI tools. The round trip with every column checked is under [Check the ClickHouse column contract](#check-the-clickhouse-column-contract).
 
 Worth knowing when you work with ClickHouse in this stack:
 
@@ -159,7 +159,24 @@ just log sink   # Ctrl+C once you see it
 
 Expect a `POST /sink/logging_sink HTTP/1.1" 200 OK` log line carrying the event you just sent.
 
-**3. Confirm tenant isolation**
+**3. Confirm a duplicate is delivered once**
+
+Publish the same `eventId` twice:
+
+```bash
+ID=$(uuidgen)
+for i in 1 2; do
+  curl -s -X POST http://localhost:8080/audit/publish \
+    -H "Content-Type: application/json" \
+    -d '{"eventId":"'$ID'","eventType":"order.created","sourceSystem":"smoke-test","tenantId":"demo"}'; echo
+done
+sleep 4
+docker compose logs sink | grep -c "$ID"
+```
+
+Both calls answer `200`, because the API accepts the message each time, but the command prints `1`: the idempotency store (Redis in the local stack) drops the second copy before delivery, so the logging sink received the event once.
+
+**4. Confirm tenant isolation**
 
 ```bash
 curl -s -o /dev/null -w "%{http_code}\n" -X POST http://localhost:8080/audit/publish \
@@ -169,7 +186,7 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST http://localhost:8080/audit/pub
 
 Expect `403`: an unprovisioned tenant is rejected at ingest and never silently routed to another tenant's sink. The tenant model is in [Configuring pipelines](../modules/auditflow/configuring-pipelines/index.md).
 
-**4. Confirm redaction and the ClickHouse round trip**
+**5. Confirm redaction and the ClickHouse round trip**
 
 ```bash
 curl -s -X POST http://localhost:8080/audit/publish \
@@ -181,9 +198,9 @@ just ch "SELECT user_id, duration_ms, has(extra,'apiKey') AS has_api_key
          FROM audit_events ORDER BY event_time DESC LIMIT 1"
 ```
 
-Expect `user_id = '***'` (masked), `has_api_key = 0` (dropped before the pipeline saw it) and `duration_ms` intact. This confirms that redaction runs in the backend, before the broker, and leaves reporting dimensions alone: see the redaction rules in the backend `JAVA_OPTS` of `docker-compose.yml`. For the fully asserted round trip, run `just notebook-getting-started` and read section 6.
+Expect `user_id = '***'` (masked), `has_api_key = 0` (dropped before the pipeline saw it) and `duration_ms` intact. This confirms that redaction runs in the backend, before the broker, and leaves reporting dimensions alone: see the redaction rules in the backend `JAVA_OPTS` of `docker-compose.yml`. For every column of the contract, see [Check the ClickHouse column contract](#check-the-clickhouse-column-contract).
 
-**5. Confirm the DLQ is reachable and empty on a healthy run**
+**6. Confirm the DLQ is reachable and empty on a healthy run**
 
 ```bash
 curl -s http://localhost:8080/actuator/dlq/demo
@@ -191,13 +208,81 @@ curl -s http://localhost:8080/actuator/dlq/demo
 
 Expect `"messageCount":0` and `"status":"available"` in the answer: no messages are waiting after the steps above. To exercise a failure (inspect, replay, purge), see [Dead Letter Queue filling up](../modules/auditflow/troubleshooting/index.md#dead-letter-queue-filling-up), which points a pipeline at an unreachable destination and recovers from it.
 
-**6. Tear down**
+**7. Tear down**
 
 ```bash
 just down     # keeps the images; `just clean` also removes the volumes
 ```
 
-If every step matched its expected result, the core paths (ingest, routing, tenant isolation, redaction, delivery and the DLQ safety net) work.
+If every step matched its expected result, the core paths (ingest, routing, idempotency, tenant isolation, redaction, delivery and the DLQ safety net) work.
+
+### Check the ClickHouse column contract
+
+Step 5 checks two columns. This is the whole contract between the transformer, the sink and `examples/clickhouse/schema.sql`: the output keys of `audit_clickhouse` are exactly the insertable column names. Publish an event that uses every promoted key, a geolocation and one key that is not promoted:
+
+```bash
+ID=$(uuidgen); ORDER="ORD-$(date +%s)"; ET=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+curl -s -X POST http://localhost:8080/audit/publish -H "Content-Type: application/json" -d '{
+  "eventId": "'$ID'", "eventTime": "'$ET'", "correlationId": "REQ-'$ORDER'",
+  "eventType": "api.call", "sourceSystem": "payment-gateway", "tenantId": "demo",
+  "geolocation": {"lat": 48.1264019, "lon": 11.5407647, "countryCode": "DE",
+                  "country": "Germany", "region": "Bavaria", "city": "Munich"},
+  "extra": {"actionStatus": "SUCCESS", "actionMessage": "round trip", "userId": "customer123",
+            "durationMs": 128, "actionName": "payments.pay", "responseStatus": 200,
+            "paymentMethod": "stripe", "orderId": "'$ORDER'", "apiKey": "super-secret-key"}}'
+```
+
+The write is asynchronous, and a `200` from the sink means the row is durably written (`async_insert` with `wait_for_async_insert=1`). Poll until the row is there, then read it back:
+
+```bash
+until [ "$(just ch "SELECT count() FROM audit_events WHERE event_id = toUUID('$ID')")" != "0" ]; do sleep 1; done
+just ch "SELECT * FROM audit_events WHERE event_id = toUUID('$ID') FORMAT Vertical"
+```
+
+Each column below is one guarantee of the contract:
+
+| Column or expression | Expected | What it proves |
+|---|---|---|
+| `event_type`, `source_system` | `api.call`, `payment-gateway` | Field mapping |
+| `tenant_id` | `demo` | The leading `ORDER BY` column carries the tenant |
+| `correlation_id` | `REQ-<order>` | Request tracing |
+| `formatDateTime(event_time, '%Y-%m-%dT%H:%i:%SZ')` | the `eventTime` you sent | `event_time` is the event time, not the receipt time |
+| `action_name`, `action_status` | `payments.pay`, `SUCCESS` | Promotion out of `extra` |
+| `response_status`, `duration_ms` | `200`, `128` | Typed `UInt16` and `UInt32` columns |
+| `geo_city`, `round(geo_lat, 4)` | `Munich`, `48.1264` | Geolocation is flattened into columns |
+| `extra['paymentMethod']`, `extra['orderId']` | `stripe`, the order | A key that is not promoted stays in the `Map` column, never dropped |
+| `user_id` | `***` | Redaction (mask) in the backend, before the pipeline |
+| `has(extra, 'apiKey')` | `0` | Redaction (drop) in the backend, before the pipeline |
+
+The demo configuration redacts `extra.userId` and `extra.apiKey` and leaves `durationMs` and `actionStatus` alone: those keys are promoted to reporting dimensions, and a redacted dimension makes a dashboard look empty rather than broken.
+
+### Query the stored events
+
+Aggregations are what ClickHouse adds over a log line. These are the shapes an audit dashboard is built from; fill the table with `just ch-seed` first:
+
+```bash
+just ch "SELECT tenant_id, action_name, action_status, count() AS events,
+                min(event_time) AS first_seen, max(event_time) AS last_seen
+         FROM audit_events GROUP BY tenant_id, action_name, action_status
+         ORDER BY events DESC LIMIT 10"
+
+just ch "SELECT action_name, count() AS calls, countIf(action_status = 'FAILURE') AS failures,
+                round(100 * failures / calls, 2) AS failure_pct,
+                round(quantile(0.95)(duration_ms)) AS p95_ms
+         FROM audit_events WHERE action_name != ''
+         GROUP BY action_name ORDER BY calls DESC LIMIT 10"
+```
+
+Group on `event_time`, not on `timestamp`, which is the receipt time ([Time fields](../modules/auditflow/index.md#time-fields-event-time-and-receipt-time)). Publish an explicit `tenantId` too: a tenantless event stores an empty `tenant_id`, which defeats the partition pruning the key suggests.
+
+### Look at the running system
+
+```bash
+curl -s http://localhost:8080/actuator/metrics/auditflow.consumer.events.processed   # events the consumer has processed
+curl -s -u guest:guest http://localhost:15673/api/queues/%2F/labs64-audit-topic.labs64.io-auditflow   # "messages_ready" is 0 when everything is consumed
+curl -s http://localhost:8081/registry    # transformer modules, and the ones that failed to import
+curl -s http://localhost:8082/registry    # sink modules
+```
 
 ## Testing
 
@@ -245,17 +330,16 @@ The tests use `pytest` and `httpx` (TestClient). They cover the plugin registry,
 
 The end-to-end suites live in each module's `tests/e2e/` and in [`labs64.io-tests`](./regression-tests.md); `just test-e2e` runs the AuditFlow ones. They need the stack running. To watch a delivery by hand, run `just log sink` and look for `Audit Event Logged`.
 
-### Getting-started notebook
+### Load-test notebook
 
-`examples/getting-started.ipynb` walks through the core AuditFlow features: health checks, plugin registries, publishing events, data redaction and idempotency. Install the prerequisites with `pip install jupyter requests`, then start the stack and open the notebook:
+`examples/load-tests.ipynb` is a configurable load and performance notebook with named profiles: `slow_stream`, `fast_heavy`, `sustained_moderate`, `ramp_saturation`, `spike`, `soak`, `payload_variable` and `count_exact`. Install the prerequisites with `pip install jupyter requests`, start the stack and open it:
 
 ```bash
-just up                        # start the stack
-just notebook-getting-started  # open the getting-started notebook in JupyterLab
-just notebook-load-test        # open the load-testing notebook
+just up
+just notebook-load-test
 ```
 
-In JupyterLab, run all cells with **Kernel ▸ Restart & Run All**.
+Run the setup sections once per session, set `ACTIVE_PROFILE`, then run the test section for each run. Charts appear after every run, and `compare_runs()` compares them.
 
 ## Adding a sink or a transformer
 
