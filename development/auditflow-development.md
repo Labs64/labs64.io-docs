@@ -55,7 +55,6 @@ labs64.io-auditflow/
 ├── docker-compose-observability.yml # Observability overlay (OTel Collector + Tempo + Loki + Prometheus + Grafana)
 ├── docker-compose-sqs.yml           # Overlay that runs the backend on Amazon SQS (ElasticMQ)
 ├── examples/                        # Runnable examples, not part of any image
-│   ├── load-tests.ipynb             # Load and performance testing notebook
 │   └── clickhouse/                  # schema.sql (core) + seeder
 ├── observability/                   # Config for the observability overlay
 │   ├── otel-collector/config.yaml   # OTel Collector: receivers, processors, exporters
@@ -329,17 +328,6 @@ The tests use `pytest` and `httpx` (TestClient). They cover the plugin registry,
 ### End to end
 
 The end-to-end suites live in each module's `tests/e2e/` and in [`labs64.io-tests`](./regression-tests.md); `just test-e2e` runs the AuditFlow ones. They need the stack running. To watch a delivery by hand, run `just log sink` and look for `Audit Event Logged`.
-
-### Load-test notebook
-
-`examples/load-tests.ipynb` is a configurable load and performance notebook with named profiles: `slow_stream`, `fast_heavy`, `sustained_moderate`, `ramp_saturation`, `spike`, `soak`, `payload_variable` and `count_exact`. Install the prerequisites with `pip install jupyter requests`, start the stack and open it:
-
-```bash
-just up
-just notebook-load-test
-```
-
-Run the setup sections once per session, set `ACTIVE_PROFILE`, then run the test section for each run. Charts appear after every run, and `compare_runs()` compares them.
 
 ## Adding a sink or a transformer
 
