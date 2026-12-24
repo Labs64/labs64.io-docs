@@ -54,6 +54,7 @@ labs64.io-auditflow/
 ├── docker-compose.yml               # Local stack (3 services + RabbitMQ + Valkey + Cerbos + ClickHouse)
 ├── docker-compose-observability.yml # Observability overlay (OTel Collector + Tempo + Loki + Prometheus + Grafana)
 ├── docker-compose-sqs.yml           # Overlay that runs the backend on Amazon SQS (ElasticMQ)
+├── docker-compose-nats.yml          # Overlay that runs the backend on NATS JetStream
 ├── examples/                        # Runnable examples, not part of any image
 │   ├── getting-started.ipynb        # Hands-on walkthrough (section 6 = ClickHouse round trip)
 │   └── clickhouse/                  # schema.sql (core) + seeder
@@ -77,6 +78,7 @@ The default stack is the Kubernetes stack minus the gateway: the three services 
 just up        # build the JAR and the images, start everything
 just up obs    # start with the observability overlay
 just up sqs    # run the backend on Amazon SQS (ElasticMQ) instead of RabbitMQ
+just up nats   # run the backend on NATS JetStream instead of RabbitMQ
 just logs      # tail all service logs (Ctrl+C to stop)
 just log sink  # tail one service
 just status    # container health
@@ -296,21 +298,23 @@ Chains of transformers and pipeline steps are described in [Pipeline steps and t
 
 ### Message broker adapters
 
-The code outside `auditflow-be/.../broker/` knows only the port `MessageBroker`. Each broker is an adapter package with its own consumers: `broker/rabbit/` and `broker/sqs/`. `auditflow.broker.type` (`AUDITFLOW_BROKER_TYPE`) picks one. How a deployment sets up its queues, IAM policy and Helm values is in [Choose a message broker](../modules/auditflow/deployment/index.md#choose-a-message-broker). What differs inside:
+The code outside `auditflow-be/.../broker/` knows only the port `MessageBroker`. Each broker is an adapter package with its own consumers: `broker/rabbit/`, `broker/sqs/` and `broker/nats/`. `auditflow.broker.type` (`AUDITFLOW_BROKER_TYPE`) picks one. How a deployment sets up its queues, IAM policy and Helm values is in [Choose a message broker](../modules/auditflow/deployment/index.md#choose-a-message-broker). What differs inside:
 
-| | RabbitMQ | SQS |
-|---|---|---|
-| Topology | Declared on startup (`RabbitTopology`) | `<prefix>ingest`, `-ingest-dlq`, `-delivery`, `-quarantine`, `-dlq-<tenant>`; missing ones are created when `create-queues` is set |
-| Confirm | Publisher confirm and mandatory return | `SendMessageBatch` result per entry |
-| Delays | One TTL queue per tier | Per-message `DelaySeconds`; over 15 minutes a `not-before` header and 15-minute hops |
-| Headers | AMQP headers | One JSON message attribute (`x-auditflow-headers`), because SQS allows 10 attributes |
-| DLQ scan | `basic.get` and nack | Receive with a visibility timeout, then delete or release |
+| | RabbitMQ | SQS | NATS |
+|---|---|---|---|
+| Topology | Declared on startup (`RabbitTopology`) | `<prefix>ingest`, `-ingest-dlq`, `-delivery`, `-quarantine`, `-dlq-<tenant>`; missing ones are created when `create-queues` is set | Streams and durables of `NatsNames` / `NatsTopology`, created on first use when `streams.create` is set |
+| Confirm | Publisher confirm and mandatory return | `SendMessageBatch` result per entry | Publish ack, with the expected stream |
+| Delays | One TTL queue per tier | Per-message `DelaySeconds`; over 15 minutes a `not-before` header and 15-minute hops | One subject and consumer per tier; a `not-before` header, a delayed nak until due, then a publish to the delivery subject |
+| Headers | AMQP headers | One JSON message attribute (`x-auditflow-headers`), because SQS allows 10 attributes | One JSON header (`x-auditflow-headers`), because values must be ASCII; never `Nats-Msg-Id`, which would drop retries as duplicates |
+| DLQ scan | `basic.get` and nack | Receive with a visibility timeout, then delete or release | Read by sequence, delete by sequence; no consumer |
 
 Try the SQS adapter with `just up sqs`: the backend runs against ElasticMQ (`docker-compose-sqs.yml`, `localhost:9324`) and creates its queues on first use:
 
 ```bash
 aws --endpoint-url http://localhost:9324 --region eu-west-1 sqs list-queues
 ```
+
+Try the NATS adapter with `just up nats` (monitoring on `localhost:8222`). Its tests (`broker/nats/`) run against a real server through Testcontainers and are skipped without Docker.
 
 A new broker is a new adapter: implement `MessageBroker` (publish with a durable confirm, tenant DLQ creation, a non-destructive scan), feed `IngestConsumer.consume` and `DeliveryWorker.process` from its consumers, and put both behind `@ConditionalOnProperty(name = "auditflow.broker.type", havingValue = "<type>")`.
 

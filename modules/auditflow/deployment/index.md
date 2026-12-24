@@ -7,17 +7,18 @@ nav_order: 3
 
 # Deployment
 
-AuditFlow runs the same way locally, on Kubernetes and on managed cloud infrastructure; only the discovery mode and the backing services change, the message broker included: [RabbitMQ or Amazon SQS](#choose-a-message-broker).
+AuditFlow runs the same way locally, on Kubernetes and on managed cloud infrastructure; only the discovery mode and the backing services change, the message broker included: [RabbitMQ, Amazon SQS or NATS JetStream](#choose-a-message-broker).
 
 ## Docker Compose
 
-Compose profiles cover local iteration, observability and the Amazon SQS broker:
+Compose profiles cover local iteration, observability and the Amazon SQS and NATS brokers:
 
 | Command | Stack | When to use |
 |---------|-------|-------------|
 | `docker compose up --build -d` | 3 services + RabbitMQ + Valkey + Cerbos + ClickHouse | Same stack as Kubernetes minus the gateway; Redis-backed dedup, queryable sink |
 | `docker compose -f docker-compose.yml -f docker-compose-observability.yml up --build -d` | Stack + OTel Collector + Tempo + Loki + Prometheus + Grafana | Full telemetry, fast iteration |
 | `docker compose -f docker-compose.yml -f docker-compose-sqs.yml up --build -d` (`just up sqs`) | Stack with the backend on Amazon SQS, served locally by [ElasticMQ](https://github.com/softwaremill/elasticmq) on port 9324 | Try or develop against the SQS broker without an AWS account |
+| `docker compose -f docker-compose.yml -f docker-compose-nats.yml up --build -d` (`just up nats`) | Stack with the backend on NATS JetStream; client port 4222, monitoring on port 8222 | Try or develop against the NATS broker |
 
 Build the backend jar first with `mvn -B clean package -DskipTests -pl auditflow-be -am`.
 
@@ -84,17 +85,17 @@ volumes:
 ## Choose a message broker
 
 AuditFlow buffers every accepted event on a message broker until each matching pipeline has delivered
-it. Two brokers are supported; `auditflow.broker.type` picks one. Pipelines, tenants, retries, the
-per-tenant DLQ and the `/actuator/dlq/<tenantId>` endpoint behave the same on both.
+it. Three brokers are supported; `auditflow.broker.type` picks one. Pipelines, tenants, retries, the
+per-tenant DLQ and the `/actuator/dlq/<tenantId>` endpoint behave the same on all of them.
 
-| | RabbitMQ (`rabbitmq`, default) | Amazon SQS (`sqs`) |
-|---|---|---|
-| Runs as | Your broker: the chart's in-cluster RabbitMQ, Amazon MQ for RabbitMQ, CloudAMQP, … (RabbitMQ 4.x, AMQP 0-9-1, no plugins) | AWS-managed queues; nothing to run, size or patch |
-| Credentials | `SPRING_RABBITMQ_USERNAME` / `SPRING_RABBITMQ_PASSWORD` (a Kubernetes Secret) | None: the AWS SDK default chain, on EKS the pod's IAM role (IRSA or EKS Pod Identity) |
-| Largest event | Limited by the gateway (2.5 MB request body) | About 1 MiB (SQS's message limit, minus room for AuditFlow's headers); larger events are rejected with `413` |
-| Retention | Until delivered, replayed or purged, DLQ entries included | 14 days at most (SQS's limit), DLQ entries included: replay or purge them within that time |
-| Retries 5 s … 3 h | Delay queues with a message TTL | Per-message delivery delays; delays over SQS's 15 minutes are re-parked in 15-minute steps |
-| Cost | The broker's instance, always on | Per request: long-polling consumers plus a few requests per event |
+| | RabbitMQ (`rabbitmq`, default) | Amazon SQS (`sqs`) | NATS JetStream (`nats`) |
+|---|---|---|---|
+| Runs as | Your broker: the chart's in-cluster RabbitMQ, Amazon MQ for RabbitMQ, CloudAMQP, … (RabbitMQ 4.x, AMQP 0-9-1, no plugins) | AWS-managed queues; nothing to run, size or patch | Your NATS server or cluster with JetStream and file storage |
+| Credentials | `SPRING_RABBITMQ_USERNAME` / `SPRING_RABBITMQ_PASSWORD` (a Kubernetes Secret) | None: the AWS SDK default chain, on EKS the pod's IAM role (IRSA or EKS Pod Identity) | User and password, token, `.creds` file, NKey seed (a Kubernetes Secret) or a client certificate |
+| Largest event | Limited by the gateway (2.5 MB request body) | About 1 MiB (SQS's message limit, minus room for AuditFlow's headers); larger events are rejected with `413` | The server's `max_payload` (1 MiB by default), minus the same room; larger events are rejected with `413` |
+| Retention | Until delivered, replayed or purged, DLQ entries included | 14 days at most (SQS's limit), DLQ entries included: replay or purge them within that time | Until delivered, replayed or purged; optionally ingested events stay for a set time, for replay |
+| Retries 5 s … 3 h | Delay queues with a message TTL | Per-message delivery delays; delays over SQS's 15 minutes are re-parked in 15-minute steps | One subject and consumer per delay; due messages move back to the delivery stream |
+| Cost | The broker's instance, always on | Per request: long-polling consumers plus a few requests per event | The servers' instances, always on |
 
 ### RabbitMQ
 
@@ -199,10 +200,131 @@ Further `auditflow.broker.sqs` settings, rarely changed:
 - Alarm on `<prefix>quarantine` and on a backlog in `<prefix>ingest` and `<prefix>delivery`.
 - Tell publishers that an event above about 1 MiB is rejected with `413` and must not be retried.
 
+### NATS JetStream
+
+Set the broker and its credentials as environment variables; they win over `applicationYaml`:
+
+```yaml
+env:
+  - name: AUDITFLOW_BROKER_TYPE
+    value: nats
+  - name: AUDITFLOW_BROKER_NATS_SERVERS
+    value: nats://nats.messaging.svc.cluster.local:4222    # comma-separated for several
+  - name: AUDITFLOW_BROKER_NATS_STREAMS_REPLICAS
+    value: "3"                                             # on a cluster of 3 or more servers
+secrets:
+  data:
+    AUDITFLOW_BROKER_NATS_USERNAME: auditflow
+    AUDITFLOW_BROKER_NATS_PASSWORD: <password>
+networkPolicy:
+  extraEgress:                          # the NATS client port
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: messaging
+      ports:
+        - protocol: TCP
+          port: 4222
+```
+
+**Authentication.** Set exactly one of these, from a secret. Without any, and without a client certificate,
+AuditFlow does not start.
+
+| Variable | Mechanism |
+|---|---|
+| `AUDITFLOW_BROKER_NATS_USERNAME`, `AUDITFLOW_BROKER_NATS_PASSWORD` | User and password |
+| `AUDITFLOW_BROKER_NATS_TOKEN` | Token |
+| `AUDITFLOW_BROKER_NATS_CREDENTIALS` | The content of a `.creds` file (JWT and NKey) |
+| `AUDITFLOW_BROKER_NATS_CREDENTIALS_FILE` | The path of a mounted `.creds` file, read again on every reconnect |
+| `AUDITFLOW_BROKER_NATS_NKEY_SEED` | NKey seed |
+
+**TLS.** `AUDITFLOW_BROKER_NATS_TLS_ENABLED=true` requires TLS with a certificate from a public CA. For a private
+CA or a client certificate, define a Spring Boot SSL bundle and name it. The certificate must match the server's
+host name.
+
+```yaml
+applicationYaml:
+  spring:
+    ssl:
+      bundle:
+        pem:
+          nats:
+            truststore:
+              certificate: file:/etc/nats/ca.crt
+            keystore:                              # only for mutual TLS
+              certificate: file:/etc/nats/tls.crt
+              private-key: file:/etc/nats/tls.key
+  auditflow:
+    broker:
+      nats:
+        tls:
+          bundle: nats
+```
+
+**Streams.** AuditFlow creates what is missing on first use, and never changes a stream that exists:
+
+| Stream | Subject | Holds |
+|---|---|---|
+| `labs64-audit-ingest` | `labs64.audit.ingest` | Accepted events, until routed |
+| `labs64-audit-delivery` | `labs64.audit.delivery` | One message per event and pipeline |
+| `labs64-audit-delay` | `labs64.audit.delay.<seconds>s` | Retries and deferrals, until due |
+| `labs64-audit-dlq` | `labs64.audit.dlq.<tenant>` | Dead-lettered deliveries of all tenants, one subject each |
+| `labs64-audit-ingest-dlq` | `labs64.audit.ingest-dlq` | Events the router could not handle |
+| `labs64-audit-quarantine` | `labs64.audit.quarantine` | Events that cannot be evaluated |
+
+All pods share the durable consumers `auditflow-ingest`, `auditflow-delivery` and `auditflow-delay-<seconds>s`, so
+the position survives restarts. In a tenant's subject, every character outside `[A-Za-z0-9_-]` is written as `=XX`
+(hex): `a.b` becomes `a=2Eb`.
+
+The user needs to publish to `labs64.audit.>` and `$JS.API.>` and `$JS.ACK.>`, and to subscribe to `_INBOX.>`. To
+create the streams and consumers yourself, set `streams.create: false`; work-queue retention for ingest, delivery
+and delay, `discard: new`, explicit acks and unlimited redelivery (`max_deliver: -1`) are required, or events can be
+lost.
+
+Settings below `auditflow.broker.nats`:
+
+| Property | Default | Purpose |
+|---|---|---|
+| `streams.name-prefix`, `streams.subject-prefix` | `labs64-audit-`, `labs64.audit.` | Names, e.g. for several installations on one server |
+| `streams.replicas` | `1` | Copies of each stream; 3 on a cluster |
+| `streams.max-bytes` | `-1` | Size limit per stream. A full stream refuses new messages (`503` at ingest), it never drops old ones |
+| `streams.dlq-max-age` | `PT0S` | Age limit of the DLQ and quarantine streams; `PT0S` keeps entries until replayed or purged |
+| `streams.ingest-retention`, `streams.ingest-max-age` | `workqueue`, `P7D` | `limits` keeps routed events for the max age, for replay |
+| `consumers.ingest-durable`, `consumers.ingest-start-time` | `auditflow-ingest`, empty | See the replay below |
+| `consumers.ingest-ack-wait`, `consumers.delivery-ack-wait` | `PT1M`, `PT10M` | When an unacknowledged message is handed out again; the delivery value must cover a batch's sink calls |
+| `consumers.max-ack-pending` | `5000` | Unacknowledged messages of all pods per stage; keep it above pods × delivery concurrency × batch size |
+| `connection-timeout`, `reconnect-wait`, `ping-interval` | `PT5S`, `PT2S`, `PT30S` | Connection behaviour; reconnects are unlimited |
+
+**Replaying ingested events.** The DLQ replay works as on every broker. To send *already routed* events through the
+pipelines again, for example to a new sink, run with `streams.ingest-retention: limits` beforehand. Then set
+`consumers.ingest-durable` to a new name and `consumers.ingest-start-time` to an instant (`2026-12-01T00:00:00Z`),
+and keep the new name. Deliveries that succeeded within `auditflow.idempotency.done-ttl` (48 h) are skipped; older
+ones are delivered again, so the sinks must tolerate a repeated `event_id`. With `limits`, an event that is not
+routed within the max age is lost: keep it well above the longest outage you want to survive.
+
+**Metrics.** `/actuator/health` has a `nats` component. Every pod reports the same backlog, so aggregate with `max`:
+
+| Metric | Meaning |
+|---|---|
+| `auditflow_nats_connected`, `auditflow_nats_reconnects_total` | Connection of this pod |
+| `auditflow_nats_consumer_pending{stage}` | Lag: messages no consumer has received yet (`ingest`, `delivery`, `delay`) |
+| `auditflow_nats_consumer_ack_pending{stage}` | Messages in work; for `delay`, parked ones |
+| `auditflow_nats_consumer_redelivered{stage}` | Of those, handed out more than once |
+| `auditflow_nats_stream_messages{stream}` | Entries in `dlq`, `ingest-dlq` and `quarantine` |
+
+**Before you go live on NATS:**
+
+- Use file storage on persistent volumes and 3 replicas. A single server acknowledges a message before it is
+  synced to disk (`sync_interval`, 2 minutes by default), so a power loss there can lose acknowledged events; set
+  `sync_interval: always` if you must run one server.
+- Alarm on `auditflow_nats_stream_messages`, on a growing `auditflow_nats_consumer_pending`, on
+  `auditflow_nats_connected == 0` and on the server's JetStream storage.
+- Tell publishers that an event above the server's `max_payload` is rejected with `413` and must not be retried.
+
 ### Switching brokers
 
 The broker holds every event that is accepted but not yet delivered, including retries that are due
-up to 3 hours later. Before you point a running AuditFlow at the other broker, replay or purge the DLQ
+up to 3 hours later. Before you point a running AuditFlow at another broker, replay or purge the DLQ
 entries (`/actuator/dlq/<tenantId>` only reads the active broker); after the switch, keep the old broker
 until its delivery and delay queues are empty, since nothing consumes them any more.
 

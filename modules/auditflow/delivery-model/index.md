@@ -7,11 +7,11 @@ nav_order: 6
 
 # Delivery model: confirms, retries, backpressure and the DLQ
 
-Two stages on the message broker (RabbitMQ or Amazon SQS, see [Choose a message broker](../deployment/index.md#choose-a-message-broker)), both in the backend:
+Two stages on the message broker (RabbitMQ, Amazon SQS or NATS JetStream, see [Choose a message broker](../deployment/index.md#choose-a-message-broker)), both in the backend:
 
 1. **Ingest and route.** `POST /audit/publish` (or `/audit/publish/batch`) redacts the event and
    publishes it to the ingest queue, then waits until the broker **stored** it (RabbitMQ publisher
-   confirm, SQS `SendMessage`): 200 means the broker has it; nothing within
+   confirm, SQS `SendMessage`, JetStream publish ack): 200 means the broker has it; nothing within
    `auditflow.broker.confirm-timeout` (5 s) is a 503 the client retries with the same `eventId`. The
    router consumes the ingest queue and publishes **one delivery message per matching pipeline** to
    the delivery queue, again confirmed, before it acks the event. A message the router cannot handle
@@ -29,7 +29,8 @@ Two stages on the message broker (RabbitMQ or Amazon SQS, see [Choose a message 
 
 On RabbitMQ delays are queues with a fixed TTL that dead-letter back to the delivery exchange
 (`labs64-audit-delay.<seconds>s`), so no broker plugin is needed and it works the same on Amazon MQ. On
-SQS a delay is the message's own delivery delay. Per pipeline, in the tenant file:
+SQS a delay is the message's own delivery delay; on NATS each delay has its own subject and consumer, which
+moves a message back to the delivery stream when it is due. Per pipeline, in the tenant file:
 
 ```yaml
 pipelines:

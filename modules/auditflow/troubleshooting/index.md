@@ -11,7 +11,7 @@ nav_order: 7
 
 **Symptom:** `APPLICATION FAILED TO START` in logs.
 
-1. **Check the broker is reachable** (on SQS: `/actuator/health` shows the `sqs` component, and the backend log names an `AccessDenied` or a missing queue). RabbitMQ:
+1. **Check the broker is reachable** (on SQS: `/actuator/health` shows the `sqs` component, and the backend log names an `AccessDenied` or a missing queue; on NATS: the `nats` component). RabbitMQ:
    ```bash
    docker logs auditflow-rabbitmq | tail -5
    curl -s http://localhost:15673/api/overview | head
