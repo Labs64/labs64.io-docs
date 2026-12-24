@@ -124,8 +124,9 @@ In `.github/actions/`, referenced like the workflows
   runner repository below, or when the dispatch is refused, it warns and the scheduled run does the work.
 - **`setup-maven`** — installs the Maven pinned as `MAVEN_VERSION` in
   [`tool-versions.env`](https://github.com/Labs64/labs64.io-workspace/blob/master/tool-versions.env) (checksum-verified, first on `PATH`), so builds do
-  not depend on the Maven the runner image happens to ship. Those three workflows run it right after
-  `setup-java`.
+  not depend on the Maven the runner image happens to ship. It downloads from Maven Central and, when
+  Central refuses (it rate-limits shared runners), from `archive.apache.org`. Those three workflows run it
+  right after `setup-java`.
 
 
   `java-ci.yml`'s reusable-workflow `permissions:` block was deliberately left
