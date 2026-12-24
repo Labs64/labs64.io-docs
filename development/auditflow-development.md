@@ -243,7 +243,9 @@ The tests use `pytest` and `httpx` (TestClient). They cover the plugin registry,
 
 ### End to end
 
-The end-to-end suites live in each module's `tests/e2e/` and in [`labs64.io-tests`](./regression-tests.md); `just test-e2e` runs the AuditFlow ones. They need the stack running. To watch a delivery by hand, run `just log sink` and look for `Audit Event Logged`.
+The end-to-end suites live in each module's `tests/e2e/` and in [`labs64.io-tests`](./regression-tests.md); `just test-e2e` runs the AuditFlow ones. They need the stack running.
+
+To watch a delivery by hand, run `just log sink` and look for `Audit Event Logged`.
 
 ### Getting-started notebook
 
