@@ -98,7 +98,7 @@ flowchart LR
 
     subgraph AuditFlow
         API[REST API<br/>redact + validate]
-        MQ[(RabbitMQ or Amazon SQS<br/>delivery queue, delays, per-tenant DLQ)]
+        MQ[(RabbitMQ, Amazon SQS or NATS<br/>delivery queue, delays, per-tenant DLQ)]
         R[Router<br/>one delivery per matching pipeline]
         W[Delivery worker]
         T[Transformer service]
@@ -132,7 +132,7 @@ Key design decisions:
 - **The backend is both producer and consumer** of the same broker topic, which gives decoupling and buffering without a separate ingestion service.
 - **Pipelines are independent.** Each gets its own delivery message, retries and DLQ entry, so a failing destination never delays or repeats delivery to the others.
 - **Python services are stateless plugins.** They hold no broker connection or pipeline state; they receive a request, run a module function and return a result.
-- **RabbitMQ or Amazon SQS.** The broker is configuration (`auditflow.broker.type`): RabbitMQ with standard AMQP features only (publisher confirms, durable queues, per-queue TTL with dead-letter exchanges, no plugin), or Amazon SQS with no broker to run. Both give the same guarantees; the differences (event size, retention) are in [Choose a message broker](./deployment/index.md#choose-a-message-broker). Kafka is not supported.
+- **RabbitMQ, Amazon SQS or NATS JetStream.** The broker is configuration (`auditflow.broker.type`): RabbitMQ with standard AMQP features only (publisher confirms, durable queues, per-queue TTL with dead-letter exchanges, no plugin), Amazon SQS with no broker to run, or NATS JetStream. All give the same guarantees; the differences (event size, retention) are in [Choose a message broker](./deployment/index.md#choose-a-message-broker). Kafka is not supported.
 
 ## Quick Start
 
@@ -259,11 +259,12 @@ Configuration is provided through environment variables or Helm values.
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `AUDITFLOW_BROKER_TYPE` | Message broker: `rabbitmq` or `sqs` (`auditflow.broker.type`). | `rabbitmq` |
+| `AUDITFLOW_BROKER_TYPE` | Message broker: `rabbitmq`, `sqs` or `nats` (`auditflow.broker.type`). | `rabbitmq` |
 | `RABBITMQ_USERNAME` | RabbitMQ user. Required with `rabbitmq`, no default. | none |
 | `RABBITMQ_PASSWORD` | RabbitMQ password. Required with `rabbitmq`, no default. | none |
 | `AUDITFLOW_BROKER_SQS_REGION` | AWS region of the SQS queues; empty uses the AWS SDK default. | empty |
 | `AUDITFLOW_BROKER_SQS_QUEUE_PREFIX` | Name prefix of the SQS queues. | `labs64-audit-` |
+| `AUDITFLOW_BROKER_NATS_SERVERS` | NATS servers, comma-separated, without credentials. Authentication, TLS and streams: [NATS JetStream](./deployment/index.md#nats-jetstream). | `nats://nats.default.svc.cluster.local:4222` |
 | `AUDITFLOW_REDACTION_HASH_KEY` | Secret key for `hash` redaction rules, at least 32 characters. | none |
 | `AUDITFLOW_PROMOTED_KEYS` | JSON object mapping `extra` keys to columns for the transformer. | none |
 
@@ -287,7 +288,7 @@ The contract is OpenAPI-first and frozen within v1: changes are additive-only, a
 | `/actuator/health` | `GET` | Health check. |
 | `/swagger-ui.html` | `GET` | Interactive API documentation. |
 
-Publish errors an integration should handle: `400` invalid event, `403 TENANT_NOT_PROVISIONED` or `TENANT_DISABLED`, `413` an event larger than the gateway or the broker accepts (about 1 MiB on Amazon SQS; not retryable, in a batch a `VALIDATION_ERROR` for that event), `429 TENANT_RATE_LIMITED` with `Retry-After`, and `503` when the broker did not store the event (retry with the same `eventId`).
+Publish errors an integration should handle: `400` invalid event, `403 TENANT_NOT_PROVISIONED` or `TENANT_DISABLED`, `413` an event larger than the gateway or the broker accepts (about 1 MiB on Amazon SQS and, by default, NATS; not retryable, in a batch a `VALIDATION_ERROR` for that event), `429 TENANT_RATE_LIMITED` with `Retry-After`, and `503` when the broker did not store the event (retry with the same `eventId`).
 
 To publish from Java, see the [Java Client](./java-client/index.md).
 
@@ -324,6 +325,7 @@ AuditFlow scales horizontally. Increase `replicaCount` in your Helm values to pr
 | Python plugin fails | Syntax error, or wrong function signature | Check the sink or transformer service logs; `GET /registry` lists modules that failed to import. |
 | RabbitMQ connection error | Bad credentials or network | Verify `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD` and the broker host. |
 | SQS `AccessDenied` or `QueueDoesNotExist` | IAM role or queue prefix | The pod's role needs the [SQS policy](./deployment/index.md#amazon-sqs) on `<queue-prefix>*`; with `create-queues: false` every queue must exist. `/actuator/health` reports the `sqs` component. |
+| `nats` is DOWN in `/actuator/health`, publishes answer `503` | Server unreachable, wrong credentials, or JetStream not enabled | The health detail and the backend log name the reason; AuditFlow keeps reconnecting by itself. See [NATS JetStream](./deployment/index.md#nats-jetstream). |
 | `413` from `/audit/publish` on SQS | Event above about 1 MiB | Send less (for example trim `extra`); SQS cannot carry larger messages. |
 
 More causes and fixes: [Troubleshooting](./troubleshooting/index.md).
